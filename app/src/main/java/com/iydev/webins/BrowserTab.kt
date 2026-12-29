@@ -47,7 +47,7 @@ class BrowserTab(tabName: String) : Tab() {
 
     private var webView: WebView? = null
     private var address by mutableStateOf("")
-    private var progress by mutableStateOf(100)
+    private var prog by mutableStateOf(100)
     private var canBack by mutableStateOf(false)
     private var canForward by mutableStateOf(false)
 
@@ -93,7 +93,7 @@ class BrowserTab(tabName: String) : Tab() {
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView, newProgress: Int) {
-                    progress = newProgress
+                    prog = newProgress
                 }
 
                 override fun onReceivedTitle(view: WebView, pageTitle: String?) {
@@ -134,8 +134,8 @@ class BrowserTab(tabName: String) : Tab() {
                     Icon(Icons.Default.Refresh, "Muat ulang")
                 }
             }
-            if (progress < 100) {
-                LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+            if (prog < 100) {
+                LinearProgressIndicator(prog = { prog / 100f }, modifier = Modifier.fillMaxWidth())
             }
             key(web) {
                 AndroidView(
