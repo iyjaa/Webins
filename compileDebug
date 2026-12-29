@@ -3,5 +3,5 @@ set -e
 
 rm -rf output
 
-./gradlew assembleDebug
+./gradlew clean assembleDebug
 ./gradlew :app:createFinalZip
