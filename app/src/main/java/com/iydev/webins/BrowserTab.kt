@@ -93,11 +93,11 @@ class BrowserTab(tabName: String) : Tab() {
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView, newProgress: Int) {
-                    prog = newProgress
+                    this@BrowserTab.prog = newProgress
                 }
 
                 override fun onReceivedTitle(view: WebView, pageTitle: String?) {
-                    if (!pageTitle.isNullOrBlank()) title = pageTitle.take(20)
+                    if (!pageTitle.isNullOrBlank()) this@BrowserTab.title = pageTitle.take(20)
                 }
             }
             webView = this
