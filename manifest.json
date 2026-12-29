@@ -1,0 +1,22 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Xed-Editor/Xed-Schemas/main/extension.json",
+  "id": "com.iydev.iyjaa.webins",
+  "name": "Webins",
+  "mainClass": "com.iydev.webins.Main",
+  "version": "0.1.0",
+  "description": "Browser di dalam tab Xed-Editor",
+  "author": {
+    "displayName": "izra",
+    "github": "iyjaa"
+  },
+  "minAppVersion": 115,
+  "license": "Apache 2.0",
+  "tags": [
+    "browser",
+    "tab",
+    "preview"
+  ],
+  "repository": "https://github.com/iyjaa/Webins",
+  "type": "extension",
+  "hasSettings": false
+}
