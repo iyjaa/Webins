@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -30,14 +31,30 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.viewinterop.AndroidView
 import com.rk.tabs.base.Tab
 
-private fun toUrl(input: String): String {
+// Tambah mesin pencari baru cukup di daftar ini
+private enum class Engine(val label: String, val home: String, val search: String) {
+    GOOGLE("Google", "https://www.google.com", "https://www.google.com/search?q="),
+    DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com", "https://duckduckgo.com/?q="),
+    BING("Bing", "https://www.bing.com", "https://www.bing.com/search?q="),
+    BRAVE("Brave", "https://search.brave.com", "https://search.brave.com/search?q="),
+    STARTPAGE("Startpage", "https://www.startpage.com", "https://www.startpage.com/sp/search?query="),
+}
+
+private fun prefs(context: Context) = context.getSharedPreferences("webins", Context.MODE_PRIVATE)
+
+private fun savedEngine(context: Context): Engine {
+    val saved = prefs(context).getString("engine", null)
+    return Engine.values().firstOrNull { it.name == saved } ?: Engine.GOOGLE
+}
+
+private fun toUrl(input: String, engine: Engine): String {
     val text = input.trim()
     val local = listOf("localhost", "127.0.0.1", "192.168.").any { text.startsWith(it) }
     return when {
         text.startsWith("http://") || text.startsWith("https://") -> text
         local -> "http://$text"
         "." in text && " " !in text -> "https://$text"
-        else -> "https://www.google.com/search?q=${Uri.encode(text)}"
+        else -> engine.search + Uri.encode(text)
     }
 }
 
@@ -102,7 +119,7 @@ class BrowserTab(tabName: String) : Tab() {
                 }
             }
             webView = this
-            loadUrl("https://www.google.com")
+            loadUrl(savedEngine(context).home)
         }
     }
 
@@ -128,10 +145,29 @@ class BrowserTab(tabName: String) : Tab() {
                     placeholder = { Text("Alamat atau pencarian") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = {
-                        if (address.isNotBlank()) web.loadUrl(toUrl(address))
+                        if (address.isNotBlank()) web.loadUrl(toUrl(address, savedEngine(context)))
                         focus.clearFocus()
                     }),
                 )
+                Box {
+                    var menuOpen by remember { mutableStateOf(false) }
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Default.ArrowDropDown, "Mesin pencari")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        val current = savedEngine(context)
+                        Engine.values().forEach { engine ->
+                            DropdownMenuItem(
+                                text = { Text(if (engine == current) "✓ ${engine.label}" else engine.label) },
+                                onClick = {
+                                    prefs(context).edit().putString("engine", engine.name).apply()
+                                    web.loadUrl(engine.home)
+                                    menuOpen = false
+                                },
+                            )
+                        }
+                    }
+                }
                 IconButton(onClick = { web.reload() }) {
                     Icon(Icons.Default.Refresh, "Muat ulang")
                 }
