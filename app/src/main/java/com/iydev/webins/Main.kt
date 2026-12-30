@@ -30,14 +30,24 @@ class Main(context: ExtensionContext) : ExtensionAPI(context) {
             }
         }
 
-    override fun onLoad() {
-        CommandProvider.registerCommand(command)
+    // Remove buttons and commands left over from a previous load, matched by ID
+    private fun removeStale() {
+        ToolbarConfiguration.globalCommands.value
+            .filter { it.id == ID }
+            .forEach { ToolbarConfiguration.removeGlobalToolbarCommand(it) }
+        CommandProvider.commandList.value
+            .filter { it.id == ID }
+            .forEach { CommandProvider.unregisterCommand(it) }
         ToolbarConfiguration.removeEditorToolbarCommand(ID)
-        ToolbarConfiguration.addEditorToolbarCommand(ID)
+    }
+
+    override fun onLoad() {
+        removeStale()
+        CommandProvider.registerCommand(command)
+        ToolbarConfiguration.addGlobalToolbarCommand(command, index = 1)
     }
 
     override fun onDispose() {
-        ToolbarConfiguration.removeEditorToolbarCommand(ID)
-        CommandProvider.unregisterCommand(command)
+        removeStale()
     }
 }

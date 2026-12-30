@@ -6,7 +6,7 @@
 
 A browser inside an Xed-Editor tab. Search docs, preview your local web project, and upload or download files without leaving the editor.
 
-**Version 0.1.7**
+**Version 0.1.8**
 
 ## What's new in 0.1.7
 
@@ -39,9 +39,8 @@ A browser inside an Xed-Editor tab. Search docs, preview your local web project,
 
 ## Usage
 
-1. Open any file so the editor toolbar is visible.
-2. Tap the **magnifier** icon added by Webins.
-3. Type in the address bar and press **Go**.
+1. Tap the **magnifier** icon on the top toolbar. No file needs to be open.
+2. Type in the address bar and press **Go**.
 
 | You type | Result |
 | --- | --- |
