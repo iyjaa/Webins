@@ -1,3 +1,3 @@
 # Webins
 
-Browser di dalam tab Xed-Editor.
+A browser inside an Xed-Editor tab.

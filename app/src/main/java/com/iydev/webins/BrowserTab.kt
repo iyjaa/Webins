@@ -40,7 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.viewinterop.AndroidView
 import com.rk.tabs.base.Tab
 
-// Tambah mesin pencari baru cukup di daftar ini
+// To add a new search engine, just extend this list
 private enum class Engine(val label: String, val home: String, val search: String) {
     GOOGLE("Google", "https://www.google.com", "https://www.google.com/search?q="),
     DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com", "https://duckduckgo.com/?q="),
@@ -60,7 +60,7 @@ private data class Download(val url: String, val userAgent: String, val fileName
 
 private const val DEFAULT_FOLDER = "/storage/emulated/0/Download"
 
-// Tidak menimpa file lama: a.zip, a (1).zip, dst.
+// Never overwrite existing files: a.zip, a (1).zip, dst.
 private fun freeFile(dir: File, name: String): File {
     var file = File(dir, name)
     var n = 1
@@ -74,12 +74,12 @@ private fun startDownload(context: Context, item: Download, folder: String, name
     fun toast(text: String) = Handler(Looper.getMainLooper()).post {
         Toast.makeText(app, text, Toast.LENGTH_LONG).show()
     }
-    toast("Mengunduh $name")
+    toast("Downloading $name")
     thread {
         var part: File? = null
         try {
             val dir = File(folder)
-            if (!dir.isDirectory && !dir.mkdirs()) error("Folder tidak bisa dibuat, cek izin penyimpanan")
+            if (!dir.isDirectory && !dir.mkdirs()) error("Cannot create folder, check storage permission")
             var url = URL(item.url)
             var connection: HttpURLConnection
             var redirects = 0
@@ -89,28 +89,28 @@ private fun startDownload(context: Context, item: Download, folder: String, name
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 30_000
                 connection.setRequestProperty("User-Agent", item.userAgent)
-                // Cookie diambil per alamat agar tidak bocor ke situs lain saat redirect
+                // Read cookies per URL so they don't leak to other sites on redirect
                 CookieManager.getInstance().getCookie(url.toString())?.let {
                     connection.setRequestProperty("Cookie", it)
                 }
                 if (connection.responseCode !in 300..399) break
-                val next = connection.getHeaderField("Location") ?: error("Redirect tanpa tujuan")
-                if (++redirects > 8) error("Terlalu banyak redirect")
+                val next = connection.getHeaderField("Location") ?: error("Redirect without a destination")
+                if (++redirects > 8) error("Too many redirects")
                 url = URL(url, next)
                 connection.disconnect()
             }
-            if (connection.responseCode !in 200..299) error("Server menjawab ${connection.responseCode}")
+            if (connection.responseCode !in 200..299) error("Server responded ${connection.responseCode}")
             val temp = File.createTempFile("webins", ".part", dir)
             part = temp
             val size = connection.contentLengthLong
             val copied = connection.inputStream.use { input -> temp.outputStream().use { input.copyTo(it) } }
-            if (size >= 0 && copied != size) error("Unduhan terputus")
+            if (size >= 0 && copied != size) error("Download interrupted")
             val target = freeFile(dir, name)
-            if (!temp.renameTo(target)) error("File tidak bisa disimpan")
-            toast("Selesai: ${target.absolutePath}")
+            if (!temp.renameTo(target)) error("Cannot save file")
+            toast("Saved: ${target.absolutePath}")
         } catch (e: Exception) {
             part?.delete()
-            toast("Gagal mengunduh: ${e.message}")
+            toast("Download failed: ${e.message}")
         }
     }
 }
@@ -148,7 +148,7 @@ class BrowserTab(tabName: String) : Tab() {
         webView = null
     }
 
-    // WebView disimpan di tab agar halaman tidak hilang saat pindah tab
+    // Keep the WebView in the tab so the page survives tab switches
     @SuppressLint("SetJavaScriptEnabled")
     private fun obtain(context: Context): WebView {
         webView?.let { if (it.context === context) return it }
@@ -161,7 +161,7 @@ class BrowserTab(tabName: String) : Tab() {
             settings.loadWithOverviewMode = true
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
-            // Halaman web tidak boleh membaca file di HP
+            // Web pages must not read files on the device
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             webViewClient = object : WebViewClient() {
@@ -191,7 +191,7 @@ class BrowserTab(tabName: String) : Tab() {
                 if (url.startsWith("http://") || url.startsWith("https://")) {
                     pending = Download(url, userAgent, URLUtil.guessFileName(url, disposition, mimeType))
                 } else {
-                    Toast.makeText(context, "Jenis unduhan ini belum didukung", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "This download type is not supported yet", Toast.LENGTH_LONG).show()
                 }
             }
             webView = this
@@ -213,12 +213,12 @@ class BrowserTab(tabName: String) : Tab() {
             val valid = name.isNotBlank() && '/' !in name && name != "." && name != ".." && folder.startsWith("/")
             AlertDialog(
                 onDismissRequest = { pending = null },
-                title = { Text("Unduh file") },
+                title = { Text("Download file") },
                 text = {
                     Column {
-                        Text("Dari: ${Uri.parse(item.url).host}")
-                        OutlinedTextField(name, { name = it }, label = { Text("Nama file") })
-                        OutlinedTextField(folder, { folder = it }, label = { Text("Folder tujuan") })
+                        Text("From: ${Uri.parse(item.url).host}")
+                        OutlinedTextField(name, { name = it }, label = { Text("File name") })
+                        OutlinedTextField(folder, { folder = it }, label = { Text("Destination folder") })
                     }
                 },
                 confirmButton = {
@@ -229,26 +229,26 @@ class BrowserTab(tabName: String) : Tab() {
                             startDownload(context, item, folder, name)
                             pending = null
                         },
-                    ) { Text("Unduh") }
+                    ) { Text("Download") }
                 },
-                dismissButton = { TextButton(onClick = { pending = null }) { Text("Batal") } },
+                dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },
             )
         }
 
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { web.goBack() }, enabled = canBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
                 }
                 IconButton(onClick = { web.goForward() }, enabled = canForward) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, "Maju")
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, "Forward")
                 }
                 OutlinedTextField(
                     value = address,
                     onValueChange = { address = it },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    placeholder = { Text("Alamat atau pencarian") },
+                    placeholder = { Text("Address or search") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = {
                         if (address.isNotBlank()) web.loadUrl(toUrl(address, savedEngine(context)))
@@ -258,7 +258,7 @@ class BrowserTab(tabName: String) : Tab() {
                 Box {
                     var menuOpen by remember { mutableStateOf(false) }
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Default.ArrowDropDown, "Mesin pencari")
+                        Icon(Icons.Default.ArrowDropDown, "Search engine")
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         val current = savedEngine(context)
@@ -275,7 +275,7 @@ class BrowserTab(tabName: String) : Tab() {
                     }
                 }
                 IconButton(onClick = { web.reload() }) {
-                    Icon(Icons.Default.Refresh, "Muat ulang")
+                    Icon(Icons.Default.Refresh, "Reload")
                 }
             }
             if (progress < 100) {
@@ -284,7 +284,7 @@ class BrowserTab(tabName: String) : Tab() {
             key(web) {
                 AndroidView(
                     factory = { web.also { (it.parent as? ViewGroup)?.removeView(it) } },
-                    // clipToBounds: WebView tidak boleh menggambar menutupi address bar
+                    // clipToBounds: stop the WebView from drawing over the address bar
                     modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
                 )
             }

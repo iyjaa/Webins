@@ -4,7 +4,7 @@
   "name": "Webins",
   "mainClass": "com.iydev.webins.Main",
   "version": "0.1.0",
-  "description": "Browser di dalam tab Xed-Editor",
+  "description": "A browser inside an Xed-Editor tab",
   "author": {
     "displayName": "izra",
     "github": "iyjaa"
