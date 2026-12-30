@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.URLUtil
+import android.webkit.ValueCallback
 import android.widget.Toast
 import java.io.File
 import java.net.HttpURLConnection
@@ -18,7 +19,10 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -37,8 +41,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.rk.tabs.base.Tab
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // To add a new search engine, just extend this list
 private enum class Engine(val label: String, val home: String, val search: String) {
@@ -115,6 +123,81 @@ private fun startDownload(context: Context, item: Download, folder: String, name
     }
 }
 
+private const val STORAGE_ROOT = "/storage/emulated/0"
+
+// Read-only picker: browse and select, nothing can be changed here
+@Composable
+private fun UploadPicker(multiple: Boolean, onResult: (List<File>?) -> Unit) {
+    var dir by remember { mutableStateOf(File(STORAGE_ROOT)) }
+    var selected by remember { mutableStateOf(setOf<File>()) }
+    var entries by remember { mutableStateOf<List<Pair<File, Boolean>>?>(emptyList()) }
+    LaunchedEffect(dir) {
+        entries = emptyList()
+        entries = withContext(Dispatchers.IO) {
+            dir.listFiles()
+                ?.map { it to it.isDirectory }
+                ?.sortedWith(compareBy<Pair<File, Boolean>> { !it.second }.thenBy { it.first.name.lowercase() })
+        }
+    }
+    fun toggle(file: File) {
+        selected = when {
+            file in selected -> selected - file
+            multiple -> selected + file
+            else -> setOf(file)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = { onResult(null) },
+        title = { Text(if (multiple) "Upload files" else "Upload a file") },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { dir.parentFile?.let { dir = it } },
+                        enabled = dir.path != STORAGE_ROOT,
+                    ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Up") }
+                    Text(
+                        dir.path.removePrefix(STORAGE_ROOT).ifEmpty { "Internal storage" },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val list = entries
+                if (list == null) {
+                    Text("Cannot read this folder. Check storage permission.")
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().height(320.dp)) {
+                        items(list, key = { it.first.path }) { (file, isDir) ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable { if (isDir) dir = file else toggle(file) }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(if (isDir) "📁" else "📄")
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    file.name,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (!isDir) Checkbox(checked = file in selected, onCheckedChange = { toggle(file) })
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = selected.isNotEmpty(), onClick = { onResult(selected.toList()) }) {
+                Text("Upload (${selected.size})")
+            }
+        },
+        dismissButton = { TextButton(onClick = { onResult(null) }) { Text("Cancel") } },
+    )
+}
+
 private fun toUrl(input: String, engine: Engine): String {
     val text = input.trim()
     val local = listOf("localhost", "127.0.0.1", "192.168.").any { text.startsWith(it) }
@@ -138,9 +221,21 @@ class BrowserTab(tabName: String) : Tab() {
     private var canForward by mutableStateOf(false)
     private var pending by mutableStateOf<Download?>(null)
 
+    // Set while a page is waiting for the user to pick files
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var uploadMultiple by mutableStateOf<Boolean?>(null)
+
+    // Every callback must be answered once, otherwise the upload button stops working
+    private fun finishUpload(files: List<File>?) {
+        fileCallback?.onReceiveValue(files?.map { Uri.fromFile(it) }?.toTypedArray())
+        fileCallback = null
+        uploadMultiple = null
+    }
+
     override fun onTabAdded() {}
 
     override fun onTabRemoved() {
+        finishUpload(null)
         webView?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             it.destroy()
@@ -179,6 +274,17 @@ class BrowserTab(tabName: String) : Tab() {
                 }
             }
             webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    view: WebView,
+                    callback: ValueCallback<Array<Uri>>,
+                    params: WebChromeClient.FileChooserParams,
+                ): Boolean {
+                    finishUpload(null)
+                    fileCallback = callback
+                    uploadMultiple = params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
+                    return true
+                }
+
                 override fun onProgressChanged(view: WebView, newProgress: Int) {
                     this@BrowserTab.progress = newProgress
                 }
@@ -204,6 +310,8 @@ class BrowserTab(tabName: String) : Tab() {
         val context = LocalContext.current
         val focus = LocalFocusManager.current
         val web = remember(context) { obtain(context) }
+
+        uploadMultiple?.let { multiple -> UploadPicker(multiple) { finishUpload(it) } }
 
         pending?.let { item ->
             var name by remember(item) { mutableStateOf(item.fileName) }

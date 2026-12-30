@@ -12,6 +12,7 @@ A browser inside an Xed-Editor tab. Search docs, preview your local web project,
 - **Navigation:** back, forward, reload, and a loading progress bar.
 - **Search engines:** Google, DuckDuckGo, Bing, Brave, and Startpage. Your choice is remembered.
 - **Local preview:** open `localhost`, `127.0.0.1`, or `192.168.x.x` addresses.
+- **Uploads:** built-in picker to choose files from internal storage.
 - **Downloads:** choose the file name and destination folder. Existing files are never overwritten.
 
 ## Requirements
@@ -59,7 +60,6 @@ Tap a download link, check the file name and folder, then tap **Download**. The 
 
 - `blob:` and `data:` downloads are not supported.
 - Downloads have no progress bar and stop if Xed-Editor is killed.
-- File uploads from web pages are not supported.
 - Links such as `mailto:` or `intent:` are blocked.
 
 ## Building
