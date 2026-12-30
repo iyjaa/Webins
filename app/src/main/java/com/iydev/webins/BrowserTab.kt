@@ -4,6 +4,15 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.webkit.CookieManager
+import android.webkit.URLUtil
+import android.widget.Toast
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -47,6 +56,65 @@ private fun savedEngine(context: Context): Engine {
     return Engine.values().firstOrNull { it.name == saved } ?: Engine.GOOGLE
 }
 
+private data class Download(val url: String, val userAgent: String, val fileName: String)
+
+private const val DEFAULT_FOLDER = "/storage/emulated/0/Download"
+
+// Tidak menimpa file lama: a.zip, a (1).zip, dst.
+private fun freeFile(dir: File, name: String): File {
+    var file = File(dir, name)
+    var n = 1
+    val ext = name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+    while (file.exists()) file = File(dir, "${name.removeSuffix(ext)} (${n++})$ext")
+    return file
+}
+
+private fun startDownload(context: Context, item: Download, folder: String, name: String) {
+    val app = context.applicationContext
+    fun toast(text: String) = Handler(Looper.getMainLooper()).post {
+        Toast.makeText(app, text, Toast.LENGTH_LONG).show()
+    }
+    toast("Mengunduh $name")
+    thread {
+        var part: File? = null
+        try {
+            val dir = File(folder)
+            if (!dir.isDirectory && !dir.mkdirs()) error("Folder tidak bisa dibuat, cek izin penyimpanan")
+            var url = URL(item.url)
+            var connection: HttpURLConnection
+            var redirects = 0
+            while (true) {
+                connection = url.openConnection() as HttpURLConnection
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 30_000
+                connection.setRequestProperty("User-Agent", item.userAgent)
+                // Cookie diambil per alamat agar tidak bocor ke situs lain saat redirect
+                CookieManager.getInstance().getCookie(url.toString())?.let {
+                    connection.setRequestProperty("Cookie", it)
+                }
+                if (connection.responseCode !in 300..399) break
+                val next = connection.getHeaderField("Location") ?: error("Redirect tanpa tujuan")
+                if (++redirects > 8) error("Terlalu banyak redirect")
+                url = URL(url, next)
+                connection.disconnect()
+            }
+            if (connection.responseCode !in 200..299) error("Server menjawab ${connection.responseCode}")
+            val temp = File.createTempFile("webins", ".part", dir)
+            part = temp
+            val size = connection.contentLengthLong
+            val copied = connection.inputStream.use { input -> temp.outputStream().use { input.copyTo(it) } }
+            if (size >= 0 && copied != size) error("Unduhan terputus")
+            val target = freeFile(dir, name)
+            if (!temp.renameTo(target)) error("File tidak bisa disimpan")
+            toast("Selesai: ${target.absolutePath}")
+        } catch (e: Exception) {
+            part?.delete()
+            toast("Gagal mengunduh: ${e.message}")
+        }
+    }
+}
+
 private fun toUrl(input: String, engine: Engine): String {
     val text = input.trim()
     val local = listOf("localhost", "127.0.0.1", "192.168.").any { text.startsWith(it) }
@@ -68,6 +136,7 @@ class BrowserTab(tabName: String) : Tab() {
     private var progress by mutableStateOf(100)
     private var canBack by mutableStateOf(false)
     private var canForward by mutableStateOf(false)
+    private var pending by mutableStateOf<Download?>(null)
 
     override fun onTabAdded() {}
 
@@ -118,6 +187,13 @@ class BrowserTab(tabName: String) : Tab() {
                     if (!pageTitle.isNullOrBlank()) this@BrowserTab.title = pageTitle.take(20)
                 }
             }
+            setDownloadListener { url, userAgent, disposition, mimeType, _ ->
+                if (url.startsWith("http://") || url.startsWith("https://")) {
+                    pending = Download(url, userAgent, URLUtil.guessFileName(url, disposition, mimeType))
+                } else {
+                    Toast.makeText(context, "Jenis unduhan ini belum didukung", Toast.LENGTH_LONG).show()
+                }
+            }
             webView = this
             loadUrl(savedEngine(context).home)
         }
@@ -128,6 +204,36 @@ class BrowserTab(tabName: String) : Tab() {
         val context = LocalContext.current
         val focus = LocalFocusManager.current
         val web = remember(context) { obtain(context) }
+
+        pending?.let { item ->
+            var name by remember(item) { mutableStateOf(item.fileName) }
+            var folder by remember(item) {
+                mutableStateOf(prefs(context).getString("folder", null) ?: DEFAULT_FOLDER)
+            }
+            val valid = name.isNotBlank() && '/' !in name && name != "." && name != ".." && folder.startsWith("/")
+            AlertDialog(
+                onDismissRequest = { pending = null },
+                title = { Text("Unduh file") },
+                text = {
+                    Column {
+                        Text("Dari: ${Uri.parse(item.url).host}")
+                        OutlinedTextField(name, { name = it }, label = { Text("Nama file") })
+                        OutlinedTextField(folder, { folder = it }, label = { Text("Folder tujuan") })
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = valid,
+                        onClick = {
+                            prefs(context).edit().putString("folder", folder).apply()
+                            startDownload(context, item, folder, name)
+                            pending = null
+                        },
+                    ) { Text("Unduh") }
+                },
+                dismissButton = { TextButton(onClick = { pending = null }) { Text("Batal") } },
+            )
+        }
 
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
