@@ -4,7 +4,17 @@
 
 # Webins
 
-A browser inside an Xed-Editor tab. Search docs, preview your local web project, and download files without leaving the editor.
+A browser inside an Xed-Editor tab. Search docs, preview your local web project, and upload or download files without leaving the editor.
+
+**Version 0.1.7**
+
+## What's new in 0.1.7
+
+- Search engine menu with five engines
+- File downloads with a destination folder
+- File uploads with a built-in file picker
+- English interface and a new icon
+- Fixed the address bar being hidden behind the page
 
 ## Features
 
@@ -18,7 +28,7 @@ A browser inside an Xed-Editor tab. Search docs, preview your local web project,
 ## Requirements
 
 - Xed-Editor with version code 115 or newer (3.5.2 works).
-- Storage permission for Xed-Editor, if you want to download files.
+- Storage permission for Xed-Editor, to upload or download files.
 
 ## Installation
 
@@ -52,6 +62,10 @@ python3 -m http.server 3000
 
 Then open `localhost:3000` in a Webins tab.
 
+### Uploading files
+
+Tap the upload button on a web page. Browse to your file, tick it, then tap **Upload**. You can pick several files when the site allows it. The picker is only for choosing files; it cannot rename, move, or delete them.
+
 ### Downloading files
 
 Tap a download link, check the file name and folder, then tap **Download**. The default folder is `/storage/emulated/0/Download`, and the last folder you used is remembered.
@@ -59,6 +73,7 @@ Tap a download link, check the file name and folder, then tap **Download**. The 
 ## Limitations
 
 - `blob:` and `data:` downloads are not supported.
+- Uploading from the camera or cloud storage apps is not supported.
 - Downloads have no progress bar and stop if Xed-Editor is killed.
 - Links such as `mailto:` or `intent:` are blocked.
 
