@@ -20,8 +20,11 @@ class Main(context: ExtensionContext) : ExtensionAPI(context) {
     private val command =
         object : Command() {
             override val id: String = ID
+
             override fun getLabel(): String = "Webins"
+
             override fun getIcon(): Icon = Icon.VectorIcon(Icons.Default.Search)
+
             override fun execute(context: ActionContext) {
                 val tabs = MainActivity.instance?.viewModel?.tabManager ?: return
                 val used = tabs.tabs.map { it.name }.toSet()

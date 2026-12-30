@@ -6,19 +6,15 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
-import android.widget.Toast
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import kotlin.concurrent.thread
-import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,6 +41,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.rk.tabs.base.Tab
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -54,7 +54,11 @@ private enum class Engine(val label: String, val home: String, val search: Strin
     DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com", "https://duckduckgo.com/?q="),
     BING("Bing", "https://www.bing.com", "https://www.bing.com/search?q="),
     BRAVE("Brave", "https://search.brave.com", "https://search.brave.com/search?q="),
-    STARTPAGE("Startpage", "https://www.startpage.com", "https://www.startpage.com/sp/search?query="),
+    STARTPAGE(
+        "Startpage",
+        "https://www.startpage.com",
+        "https://www.startpage.com/sp/search?query=",
+    ),
 }
 
 private fun prefs(context: Context) = context.getSharedPreferences("webins", Context.MODE_PRIVATE)
@@ -79,15 +83,15 @@ private fun freeFile(dir: File, name: String): File {
 
 private fun startDownload(context: Context, item: Download, folder: String, name: String) {
     val app = context.applicationContext
-    fun toast(text: String) = Handler(Looper.getMainLooper()).post {
-        Toast.makeText(app, text, Toast.LENGTH_LONG).show()
-    }
+    fun toast(text: String) =
+        Handler(Looper.getMainLooper()).post { Toast.makeText(app, text, Toast.LENGTH_LONG).show() }
     toast("Downloading $name")
     thread {
         var part: File? = null
         try {
             val dir = File(folder)
-            if (!dir.isDirectory && !dir.mkdirs()) error("Cannot create folder, check storage permission")
+            if (!dir.isDirectory && !dir.mkdirs())
+                error("Cannot create folder, check storage permission")
             var url = URL(item.url)
             var connection: HttpURLConnection
             var redirects = 0
@@ -102,16 +106,19 @@ private fun startDownload(context: Context, item: Download, folder: String, name
                     connection.setRequestProperty("Cookie", it)
                 }
                 if (connection.responseCode !in 300..399) break
-                val next = connection.getHeaderField("Location") ?: error("Redirect without a destination")
+                val next =
+                    connection.getHeaderField("Location") ?: error("Redirect without a destination")
                 if (++redirects > 8) error("Too many redirects")
                 url = URL(url, next)
                 connection.disconnect()
             }
-            if (connection.responseCode !in 200..299) error("Server responded ${connection.responseCode}")
+            if (connection.responseCode !in 200..299)
+                error("Server responded ${connection.responseCode}")
             val temp = File.createTempFile("webins", ".part", dir)
             part = temp
             val size = connection.contentLengthLong
-            val copied = connection.inputStream.use { input -> temp.outputStream().use { input.copyTo(it) } }
+            val copied =
+                connection.inputStream.use { input -> temp.outputStream().use { input.copyTo(it) } }
             if (size >= 0 && copied != size) error("Download interrupted")
             val target = freeFile(dir, name)
             if (!temp.renameTo(target)) error("Cannot save file")
@@ -133,18 +140,23 @@ private fun UploadPicker(multiple: Boolean, onResult: (List<File>?) -> Unit) {
     var entries by remember { mutableStateOf<List<Pair<File, Boolean>>?>(emptyList()) }
     LaunchedEffect(dir) {
         entries = emptyList()
-        entries = withContext(Dispatchers.IO) {
-            dir.listFiles()
-                ?.map { it to it.isDirectory }
-                ?.sortedWith(compareBy<Pair<File, Boolean>> { !it.second }.thenBy { it.first.name.lowercase() })
-        }
+        entries =
+            withContext(Dispatchers.IO) {
+                dir.listFiles()
+                    ?.map { it to it.isDirectory }
+                    ?.sortedWith(
+                        compareBy<Pair<File, Boolean>> { !it.second }
+                            .thenBy { it.first.name.lowercase() }
+                    )
+            }
     }
     fun toggle(file: File) {
-        selected = when {
-            file in selected -> selected - file
-            multiple -> selected + file
-            else -> setOf(file)
-        }
+        selected =
+            when {
+                file in selected -> selected - file
+                multiple -> selected + file
+                else -> setOf(file)
+            }
     }
     AlertDialog(
         onDismissRequest = { onResult(null) },
@@ -155,7 +167,9 @@ private fun UploadPicker(multiple: Boolean, onResult: (List<File>?) -> Unit) {
                     IconButton(
                         onClick = { dir.parentFile?.let { dir = it } },
                         enabled = dir.path != STORAGE_ROOT,
-                    ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Up") }
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Up")
+                    }
                     Text(
                         dir.path.removePrefix(STORAGE_ROOT).ifEmpty { "Internal storage" },
                         maxLines = 1,
@@ -182,7 +196,11 @@ private fun UploadPicker(multiple: Boolean, onResult: (List<File>?) -> Unit) {
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (!isDir) Checkbox(checked = file in selected, onCheckedChange = { toggle(file) })
+                                if (!isDir)
+                                    Checkbox(
+                                        checked = file in selected,
+                                        onCheckedChange = { toggle(file) },
+                                    )
                             }
                         }
                     }
@@ -259,45 +277,60 @@ class BrowserTab(tabName: String) : Tab() {
             // Web pages must not read files on the device
             settings.allowFileAccess = false
             settings.allowContentAccess = false
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                    request.url.scheme !in listOf("http", "https")
+            webViewClient =
+                object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): Boolean = request.url.scheme !in listOf("http", "https")
 
-                override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                    address = url
-                }
+                    override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                        address = url
+                    }
 
-                override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                    address = url
-                    canBack = view.canGoBack()
-                    canForward = view.canGoForward()
+                    override fun doUpdateVisitedHistory(
+                        view: WebView,
+                        url: String,
+                        isReload: Boolean,
+                    ) {
+                        address = url
+                        canBack = view.canGoBack()
+                        canForward = view.canGoForward()
+                    }
                 }
-            }
-            webChromeClient = object : WebChromeClient() {
-                override fun onShowFileChooser(
-                    view: WebView,
-                    callback: ValueCallback<Array<Uri>>,
-                    params: WebChromeClient.FileChooserParams,
-                ): Boolean {
-                    finishUpload(null)
-                    fileCallback = callback
-                    uploadMultiple = params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
-                    return true
-                }
+            webChromeClient =
+                object : WebChromeClient() {
+                    override fun onShowFileChooser(
+                        view: WebView,
+                        callback: ValueCallback<Array<Uri>>,
+                        params: WebChromeClient.FileChooserParams,
+                    ): Boolean {
+                        finishUpload(null)
+                        fileCallback = callback
+                        uploadMultiple =
+                            params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
+                        return true
+                    }
 
-                override fun onProgressChanged(view: WebView, newProgress: Int) {
-                    this@BrowserTab.progress = newProgress
-                }
+                    override fun onProgressChanged(view: WebView, newProgress: Int) {
+                        this@BrowserTab.progress = newProgress
+                    }
 
-                override fun onReceivedTitle(view: WebView, pageTitle: String?) {
-                    if (!pageTitle.isNullOrBlank()) this@BrowserTab.title = pageTitle.take(20)
+                    override fun onReceivedTitle(view: WebView, pageTitle: String?) {
+                        if (!pageTitle.isNullOrBlank()) this@BrowserTab.title = pageTitle.take(20)
+                    }
                 }
-            }
             setDownloadListener { url, userAgent, disposition, mimeType, _ ->
                 if (url.startsWith("http://") || url.startsWith("https://")) {
-                    pending = Download(url, userAgent, URLUtil.guessFileName(url, disposition, mimeType))
+                    pending =
+                        Download(url, userAgent, URLUtil.guessFileName(url, disposition, mimeType))
                 } else {
-                    Toast.makeText(context, "This download type is not supported yet", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                            context,
+                            "This download type is not supported yet",
+                            Toast.LENGTH_LONG,
+                        )
+                        .show()
                 }
             }
             webView = this
@@ -315,10 +348,16 @@ class BrowserTab(tabName: String) : Tab() {
 
         pending?.let { item ->
             var name by remember(item) { mutableStateOf(item.fileName) }
-            var folder by remember(item) {
-                mutableStateOf(prefs(context).getString("folder", null) ?: DEFAULT_FOLDER)
-            }
-            val valid = name.isNotBlank() && '/' !in name && name != "." && name != ".." && folder.startsWith("/")
+            var folder by
+                remember(item) {
+                    mutableStateOf(prefs(context).getString("folder", null) ?: DEFAULT_FOLDER)
+                }
+            val valid =
+                name.isNotBlank() &&
+                    '/' !in name &&
+                    name != "." &&
+                    name != ".." &&
+                    folder.startsWith("/")
             AlertDialog(
                 onDismissRequest = { pending = null },
                 title = { Text("Download file") },
@@ -326,7 +365,11 @@ class BrowserTab(tabName: String) : Tab() {
                     Column {
                         Text("From: ${Uri.parse(item.url).host}")
                         OutlinedTextField(name, { name = it }, label = { Text("File name") })
-                        OutlinedTextField(folder, { folder = it }, label = { Text("Destination folder") })
+                        OutlinedTextField(
+                            folder,
+                            { folder = it },
+                            label = { Text("Destination folder") },
+                        )
                     }
                 },
                 confirmButton = {
@@ -337,7 +380,9 @@ class BrowserTab(tabName: String) : Tab() {
                             startDownload(context, item, folder, name)
                             pending = null
                         },
-                    ) { Text("Download") }
+                    ) {
+                        Text("Download")
+                    }
                 },
                 dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },
             )
@@ -357,11 +402,16 @@ class BrowserTab(tabName: String) : Tab() {
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     placeholder = { Text("Address or search") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = {
-                        if (address.isNotBlank()) web.loadUrl(toUrl(address, savedEngine(context)))
-                        focus.clearFocus()
-                    }),
+                    keyboardOptions =
+                        KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                    keyboardActions =
+                        KeyboardActions(
+                            onGo = {
+                                if (address.isNotBlank())
+                                    web.loadUrl(toUrl(address, savedEngine(context)))
+                                focus.clearFocus()
+                            }
+                        ),
                 )
                 Box {
                     var menuOpen by remember { mutableStateOf(false) }
@@ -372,7 +422,11 @@ class BrowserTab(tabName: String) : Tab() {
                         val current = savedEngine(context)
                         Engine.values().forEach { engine ->
                             DropdownMenuItem(
-                                text = { Text(if (engine == current) "✓ ${engine.label}" else engine.label) },
+                                text = {
+                                    Text(
+                                        if (engine == current) "✓ ${engine.label}" else engine.label
+                                    )
+                                },
                                 onClick = {
                                     prefs(context).edit().putString("engine", engine.name).apply()
                                     web.loadUrl(engine.home)
@@ -382,12 +436,13 @@ class BrowserTab(tabName: String) : Tab() {
                         }
                     }
                 }
-                IconButton(onClick = { web.reload() }) {
-                    Icon(Icons.Default.Refresh, "Reload")
-                }
+                IconButton(onClick = { web.reload() }) { Icon(Icons.Default.Refresh, "Reload") }
             }
             if (progress < 100) {
-                LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    progress = { progress / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             key(web) {
                 AndroidView(
