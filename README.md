@@ -6,15 +6,11 @@
 
 A browser inside an Xed-Editor tab. Search docs, preview your local web project, and upload or download files without leaving the editor.
 
-**Version 0.1.8**
+**Version 0.1.9**
 
-## What's new in 0.1.7
+## Changes
 
-- Search engine menu with five engines
-- File downloads with a destination folder
-- File uploads with a built-in file picker
-- English interface and a new icon
-- Fixed the address bar being hidden behind the page
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 
