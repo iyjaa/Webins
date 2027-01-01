@@ -34,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -341,7 +340,6 @@ class BrowserTab(tabName: String) : Tab() {
     @Composable
     override fun Content() {
         val context = LocalContext.current
-        val focus = LocalFocusManager.current
         val web = remember(context) { obtain(context) }
 
         uploadMultiple?.let { multiple -> UploadPicker(multiple) { finishUpload(it) } }
@@ -396,22 +394,14 @@ class BrowserTab(tabName: String) : Tab() {
                 IconButton(onClick = { web.goForward() }, enabled = canForward) {
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, "Forward")
                 }
-                OutlinedTextField(
+                AddressBar(
                     value = address,
                     onValueChange = { address = it },
+                    onGo = {
+                        if (address.isNotBlank())
+                            web.loadUrl(toUrl(address, savedEngine(context)))
+                    },
                     modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    placeholder = { Text("Address or search") },
-                    keyboardOptions =
-                        KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions =
-                        KeyboardActions(
-                            onGo = {
-                                if (address.isNotBlank())
-                                    web.loadUrl(toUrl(address, savedEngine(context)))
-                                focus.clearFocus()
-                            }
-                        ),
                 )
                 Box {
                     var menuOpen by remember { mutableStateOf(false) }

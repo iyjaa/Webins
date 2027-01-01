@@ -6,7 +6,7 @@
 
 A browser inside an Xed-Editor tab. Search docs, preview your local web project, and upload or download files without leaving the editor.
 
-**Version 0.1.9**
+**Version 0.1.10**
 
 ## Changes
 
